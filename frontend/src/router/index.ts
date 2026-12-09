@@ -1,13 +1,20 @@
 import { createRouter, createWebHistory } from 'vue-router'
 
-import Overview from '@/views/Overview.vue'
-import WorkbenchView from '@/views/WorkbenchView.vue'
-
+// 视图按路由懒加载：概览页与各业务工作台各自独立成块。
 const router = createRouter({
   history: createWebHistory(),
   routes: [
-    { path: '/', name: 'overview', component: Overview },
-    { path: '/:moduleKey', name: 'module', component: WorkbenchView, props: true },
+    {
+      path: '/',
+      name: 'overview',
+      component: () => import('@/views/Overview.vue'),
+    },
+    {
+      path: '/:moduleKey',
+      name: 'module',
+      component: () => import('@/views/WorkbenchView.vue'),
+      props: true,
+    },
   ],
 })
 

@@ -1,17 +1,14 @@
-import { MODULE_BY_KEY } from '@/data/modules'
-import { allRows, listRows, resetRows, saveRows } from '@/data/local-store'
+import { loadModuleMeta } from '@/data/modules'
+import { listRows, persistedRows, resetRows, saveRows } from '@/data/local-store'
+import { MODULE_KEYS } from '@/data/modules'
 import type { ActionResult, EntryRow, ModuleMeta, OverviewResult, PageResult } from '@/data/types'
 import { domainFor } from '@/domain'
 
 // 会写进数据的「往回走」动作：命中就把这条记录标成异常态，看板上能一眼看出来。
 const NEGATIVE_ACTIONS = ['撤回', '撤销', '作废', '拒绝', '驳回', '停用', '忽略', '下线', '回滚']
 
-export function moduleMeta(key: string): ModuleMeta {
-  const meta = MODULE_BY_KEY.get(key)
-  if (!meta) {
-    throw new Error(`没有登记名为 ${key} 的业务模块`)
-  }
-  return meta
+export function moduleMeta(key: string): Promise<ModuleMeta> {
+  return loadModuleMeta(key)
 }
 
 export function filterRows(rows: EntryRow[], filters: Record<string, string>): EntryRow[] {
@@ -24,18 +21,18 @@ export function filterRows(rows: EntryRow[], filters: Record<string, string>): E
   )
 }
 
-export function listEntries(key: string, filters: Record<string, string> = {}): PageResult {
-  const matched = filterRows(listRows(key), filters)
+export async function listEntries(key: string, filters: Record<string, string> = {}): Promise<PageResult> {
+  const matched = filterRows(await listRows(key), filters)
   return { items: matched, total: matched.length, page: 1, size: matched.length }
 }
 
-export function createEntry(key: string, values: Record<string, string>): ActionResult {
-  const meta = moduleMeta(key)
-  const missing = domainFor(key).validate(values)
+export async function createEntry(key: string, values: Record<string, string>): Promise<ActionResult> {
+  const meta = await moduleMeta(key)
+  const missing = (await domainFor(key)).validate(values)
   if (missing.length) {
     return { ok: false, message: `缺少必填字段：${missing.join('、')}` }
   }
-  const rows = listRows(key)
+  const rows = await listRows(key)
   const id = Math.max(0, ...rows.map((row) => Number(row.id) || 0)) + 1
   const entry: EntryRow = {
     id,
@@ -44,17 +41,17 @@ export function createEntry(key: string, values: Record<string, string>): Action
     pending: true,
     abnormal: false,
   }
-  saveRows(key, [...rows, entry])
+  await saveRows(key, [...rows, entry])
   return { ok: true, message: `${meta.entity}已登记` }
 }
 
-export function runAction(key: string, id: number, action: string): ActionResult {
-  const meta = moduleMeta(key)
-  const target = domainFor(key).actionTarget(action)
+export async function runAction(key: string, id: number, action: string): Promise<ActionResult> {
+  const meta = await moduleMeta(key)
+  const target = (await domainFor(key)).actionTarget(action)
   if (!target) {
     return { ok: false, message: `${meta.entity}没有登记「${action}」这个动作` }
   }
-  const rows = listRows(key)
+  const rows = await listRows(key)
   const index = rows.findIndex((row) => Number(row.id) === id)
   if (index < 0) {
     return { ok: false, message: `没有找到编号为 ${id} 的${meta.entity}` }
@@ -62,7 +59,7 @@ export function runAction(key: string, id: number, action: string): ActionResult
   const hold = meta.hold
   if (hold && action === hold.action) {
     const link = rows[index][hold.match_field]
-    if (!link || listRows(hold.source).some(row => row[hold.match_field] === link && row.status === hold.source_status)) {
+    if (!link || (await listRows(hold.source)).some(row => row[hold.match_field] === link && row.status === hold.source_status)) {
       return { ok: false, message: hold.message }
     }
   }
@@ -75,12 +72,12 @@ export function runAction(key: string, id: number, action: string): ActionResult
   }
   const next = [...rows]
   next[index] = updated
-  saveRows(key, next)
+  await saveRows(key, next)
   return { ok: true, message: `${meta.entity}已${action}，当前状态「${target}」` }
 }
 
-export function resetModule(key: string): PageResult {
-  resetRows(key)
+export async function resetModule(key: string): Promise<PageResult> {
+  await resetRows(key)
   return listEntries(key)
 }
 
@@ -90,21 +87,21 @@ function csvCell(value: unknown): string {
   return `"${text.replace(/"/g, '""')}"`
 }
 
-export function exportEntries(
+export async function exportEntries(
   key: string,
   filters: Record<string, string> = {},
-): { filename: string; content: string } {
-  const meta = moduleMeta(key)
+): Promise<{ filename: string; content: string }> {
+  const meta = await moduleMeta(key)
   const header = ['id', ...meta.fields, 'status']
   const lines = [header.map(csvCell).join(',')]
-  for (const row of filterRows(listRows(key), filters)) {
+  for (const row of filterRows(await listRows(key), filters)) {
     lines.push([row.id, ...meta.fields.map((field) => row[field] ?? ''), row.status].map(csvCell).join(','))
   }
-  return { filename: `${meta.key}.csv`, content: `\uFEFF${lines.join('\n')}` }
+  return { filename: `${meta.key}.csv`, content: `﻿${lines.join('\n')}` }
 }
 
-export function downloadEntries(key: string, filters: Record<string, string> = {}): void {
-  const { filename, content } = exportEntries(key, filters)
+export async function downloadEntries(key: string, filters: Record<string, string> = {}): Promise<void> {
+  const { filename, content } = await exportEntries(key, filters)
   const blob = new Blob([content], { type: 'text/csv;charset=utf-8' })
   const url = URL.createObjectURL(blob)
   const anchor = document.createElement('a')
@@ -116,12 +113,13 @@ export function downloadEntries(key: string, filters: Record<string, string> = {
   URL.revokeObjectURL(url)
 }
 
+// 概览只读取本地已持久化的存档，不触发任何按需种子块的下载。
 export function loadOverview(): OverviewResult {
-  const rows = allRows()
-  const modules = [...MODULE_BY_KEY.values()].map((meta) => {
-    const entries = rows[meta.key] ?? []
+  const rows = persistedRows()
+  const modules = MODULE_KEYS.map((item) => {
+    const entries = rows[item.key] ?? []
     return {
-      name: meta.name,
+      name: item.name,
       created: entries.length,
       pending: entries.filter((row) => row.pending).length,
       abnormal: entries.filter((row) => row.abnormal).length,

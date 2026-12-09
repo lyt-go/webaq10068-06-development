@@ -1,5 +1,5 @@
 import type { EntryRow } from '@/data/types'
-import { listRows } from '@/data/local-store'
+import { peekRows } from '@/data/local-store'
 
 export const MODULE = 'inject'
 export const ENTITY = '注入检测'
@@ -24,7 +24,7 @@ export function validateCrossModule(values: Record<string, string>): string[] {
   const issues: string[] = []
   const element = (values['目标元素'] || '').trim()
   if (element) {
-    const sinks = listRows('sink')
+    const sinks = peekRows('sink')
     if (sinks.length && sinks.some(row => String(row['汇点路径'] || '').includes(element))) {
       issues.push('该目标元素在污点汇集模块中已被标记')
     }

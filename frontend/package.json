@@ -7,7 +7,12 @@
     "dev": "vite",
     "build": "vue-tsc --noEmit && vite build",
     "preview": "vite preview",
-    "typecheck": "vue-tsc --noEmit"
+    "preview:gzip": "node tools/gzip-preview.mjs",
+    "typecheck": "vue-tsc --noEmit",
+    "e2e:budget": "node e2e/budget.test.mjs",
+    "e2e:drill": "node e2e/drill.test.mjs",
+    "e2e:solo": "node e2e/solo.test.mjs",
+    "e2e": "npm run build && node e2e/budget.test.mjs && node e2e/drill.test.mjs && node e2e/solo.test.mjs"
   },
   "dependencies": {
     "vue": "^3.4.21",

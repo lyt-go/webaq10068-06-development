@@ -1,5 +1,5 @@
 import type { EntryRow } from '@/data/types'
-import { listRows } from '@/data/local-store'
+import { peekRows } from '@/data/local-store'
 
 export const MODULE = 'script'
 export const ENTITY = '脚本标签'
@@ -36,7 +36,7 @@ export function validate(values: Record<string, string>): string[] {
   if (docId && !/^SCPT-\d{4}$/.test(docId)) {
     warnings.push('稿件标识格式应为SCPT-XXXX')
   }
-  const rows = listRows(MODULE)
+  const rows = peekRows(MODULE)
   if (docId && rows.some(row => row['稿件标识'] === docId)) {
     warnings.push(`稿件标识 ${docId} 已被使用`)
   }
@@ -47,11 +47,11 @@ export function validateCrossModule(values: Record<string, string>): string[] {
   const issues: string[] = []
   const source = (values['标签来源'] || '').trim()
   if (source && source.startsWith('http')) {
-    const hashes = listRows('hash')
+    const hashes = peekRows('hash')
     if (hashes.length && !hashes.some(row => String(row['资源路径'] || '').includes(source))) {
       issues.push('该脚本来源在资源哈希模块中未找到')
     }
-    const csp = listRows('csp')
+    const csp = peekRows('csp')
     if (csp.length && csp.some(row => String(row['允许来源'] || '').includes(source))) {
       issues.push('该来源已在CSP策略允许来源中')
     }

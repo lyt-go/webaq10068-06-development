@@ -1,5 +1,5 @@
 <template>
-  <section class="page" :data-module="meta.key">
+  <section v-if="meta" class="page" :data-module="meta.key">
     <header class="page-head">
       <div>
         <h2>{{ meta.name }}</h2>
@@ -60,6 +60,15 @@
             >
               {{ action }}
             </button>
+            <button
+              v-if="meta.key === 'worker'"
+              class="link drill-link"
+              type="button"
+              :data-testid="`open-drill-${row.id}`"
+              @click="openDrill(row)"
+            >
+              本机演练
+            </button>
           </td>
         </tr>
         <tr v-if="!rows.length">
@@ -69,6 +78,9 @@
         </tr>
       </tbody>
     </table></div>
+
+    <!-- Worker 审查模块的本机演练控制台：独立懒加载块，未启动演练时不下载 -->
+    <div v-if="meta.key === 'worker'" ref="drillHost" class="drill-host" data-testid="drill-host"></div>
 
     <div v-if="showCreate" class="modal-backdrop" data-testid="create-modal">
       <form class="modal" @submit.prevent="submitCreate">
@@ -91,43 +103,52 @@
       <span v-if="errorMessage" class="error-text">{{ errorMessage }}</span>
     </footer>
   </section>
+  <section v-else class="page" data-testid="page-loading"><p>正在载入{{ moduleKey }}模块…</p></section>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 
 import {
   createEntry,
   downloadEntries,
   listEntries,
-  moduleMeta,
+  moduleMeta as fetchMeta,
   runAction as applyAction,
 } from '@/api/local-service'
-import type { EntryRow } from '@/data/types'
+import type { EntryRow, ModuleMeta } from '@/data/types'
+import { mountDrillConsole, unmountDrillConsole } from '@/drill/console-entry'
 
 const props = defineProps<{ moduleKey: string }>()
-const meta = moduleMeta(props.moduleKey)
+const meta = ref<ModuleMeta | null>(null)
 const rows = ref<EntryRow[]>([])
 const total = ref(0)
 const errorMessage = ref('')
 const filters = ref<Record<string, string>>({})
-const filterFields = meta.fields.slice(0, 3)
+const filterFields = computed(() => (meta.value ? meta.value.fields.slice(0, 3) : []))
 const showCreate = ref(false)
 const creating = ref(false)
 const createValues = ref<Record<string, string>>({})
-const stats = computed(() => [
-  { label: meta.metrics[0], value: total.value },
-  { label: meta.metrics[1], value: rows.value.filter((row) => row.status === meta.statuses[1]).length },
-  {
-    label: meta.metrics[2],
-    value: rows.value.filter((row) => row.status === (meta.statuses.includes('已确认') ? '已确认' : meta.statuses[meta.statuses.length - 1])).length,
-  },
-])
+const drillHost = ref<HTMLElement | null>(null)
+const stats = computed(() => {
+  const current = meta.value
+  if (!current) return []
+  return [
+    { label: current.metrics[0], value: total.value },
+    { label: current.metrics[1], value: rows.value.filter((row) => row.status === current.statuses[1]).length },
+    {
+      label: current.metrics[2],
+      value: rows.value.filter((row) => row.status === (current.statuses.includes('已确认') ? '已确认' : current.statuses[current.statuses.length - 1])).length,
+    },
+  ]
+})
 const statusSummary = computed(() =>
-  meta.statuses.map((status) => ({
-    status,
-    count: rows.value.filter((row) => String(row.status) === status).length,
-  })),
+  meta.value
+    ? meta.value.statuses.map((status) => ({
+        status,
+        count: rows.value.filter((row) => String(row.status) === status).length,
+      }))
+    : [],
 )
 
 function resetFilters() {
@@ -136,25 +157,28 @@ function resetFilters() {
 }
 
 async function exportRows() {
+  if (!meta.value) return
   errorMessage.value = ''
   try {
-    await downloadEntries(meta.key, filters.value)
+    await downloadEntries(meta.value.key, filters.value)
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : '导出失败'
   }
 }
 
 function openCreate() {
-  createValues.value = Object.fromEntries(meta.fields.map((field) => [field, '']))
+  if (!meta.value) return
+  createValues.value = Object.fromEntries(meta.value.fields.map((field) => [field, '']))
   errorMessage.value = ''
   showCreate.value = true
 }
 
 async function submitCreate() {
+  if (!meta.value) return
   creating.value = true
   errorMessage.value = ''
   try {
-    const result = await createEntry(meta.key, createValues.value)
+    const result = await createEntry(meta.value.key, createValues.value)
     if (!result.ok) throw new Error(result.message)
     showCreate.value = false
     await reload()
@@ -166,9 +190,10 @@ async function submitCreate() {
 }
 
 async function runAction(action: string, row: EntryRow) {
+  if (!meta.value) return
   errorMessage.value = ''
   try {
-    const result = await applyAction(meta.key, Number(row.id), action)
+    const result = await applyAction(meta.value.key, Number(row.id), action)
     if (!result.ok) throw new Error(result.message)
     await reload()
   } catch (error) {
@@ -176,12 +201,34 @@ async function runAction(action: string, row: EntryRow) {
   }
 }
 
+async function openDrill(row: EntryRow) {
+  if (!meta.value || !drillHost.value) return
+  errorMessage.value = ''
+  try {
+    // 点击「本机演练」才会拉取演练控制台与演示程序代码块。
+    await mountDrillConsole(drillHost.value, {
+      moduleKey: meta.value.key,
+      entryId: Number(row.id),
+      onClose: () => {
+        void reload()
+      },
+      onMutated: () => {
+        void reload()
+      },
+    })
+    drillHost.value.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+  } catch (error) {
+    errorMessage.value = error instanceof Error ? error.message : '演练控制台启动失败'
+  }
+}
+
 let requestNumber = 0
 async function reload() {
+  if (!meta.value) return
   const current = ++requestNumber
   errorMessage.value = ''
   try {
-    const payload = await listEntries(meta.key, filters.value)
+    const payload = await listEntries(meta.value.key, filters.value)
     if (current !== requestNumber) return
     rows.value = payload.items
     total.value = payload.total
@@ -190,5 +237,12 @@ async function reload() {
   }
 }
 
-onMounted(reload)
+onMounted(async () => {
+  meta.value = await fetchMeta(props.moduleKey)
+  await reload()
+})
+
+onBeforeUnmount(() => {
+  unmountDrillConsole()
+})
 </script>

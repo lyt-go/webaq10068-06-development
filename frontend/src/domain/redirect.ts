@@ -1,5 +1,5 @@
 import type { EntryRow } from '@/data/types'
-import { listRows } from '@/data/local-store'
+import { peekRows } from '@/data/local-store'
 
 export const MODULE = 'redirect'
 export const ENTITY = '重定向链'
@@ -30,7 +30,7 @@ export function validateCrossModule(values: Record<string, string>): string[] {
   const issues: string[] = []
   const targetUrl = (values['最终目标'] || '').trim()
   if (targetUrl) {
-    const domains = listRows('domain')
+    const domains = peekRows('domain')
     const hostname = new URL(targetUrl).hostname || ''
     if (hostname && domains.length && !domains.some(row => String(row['域名'] || '').includes(hostname))) {
       issues.push(`最终目标域名${hostname}未在跨域白名单中`)

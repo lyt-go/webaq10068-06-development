@@ -1,5 +1,5 @@
 import type { EntryRow } from '@/data/types'
-import { listRows } from '@/data/local-store'
+import { peekRows } from '@/data/local-store'
 
 export const MODULE = 'domain'
 export const ENTITY = '跨域白名单'
@@ -27,7 +27,7 @@ export function validate(values: Record<string, string>): string[] {
   if (docId && !/^DOMN-\d{4}$/.test(docId)) {
     warnings.push('稿件标识格式应为DOMN-XXXX')
   }
-  const rows = listRows(MODULE)
+  const rows = peekRows(MODULE)
   if (domain && rows.some(row => String(row['域名'] || '').trim() === domain)) {
     warnings.push(`域名"${domain}"已在白名单中`)
   }
@@ -38,14 +38,14 @@ export function validateCrossModule(values: Record<string, string>): string[] {
   const issues: string[] = []
   const domainName = (values['域名'] || '').trim()
   if (domainName) {
-    const redirects = listRows('redirect')
+    const redirects = peekRows('redirect')
     if (redirects.length && redirects.some(row => {
       const url = String(row['起始URL'] || '')
       return url.includes(domainName)
     })) {
       issues.push(`域名"${domainName}"在重定向链模块中被引用`)
     }
-    const protocs = listRows('protoc')
+    const protocs = peekRows('protoc')
     if (protocs.length && protocs.some(row => {
       const url = String(row['请求URL'] || '')
       return url.includes(domainName)

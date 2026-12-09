@@ -1,5 +1,5 @@
 import type { EntryRow } from '@/data/types'
-import { listRows } from '@/data/local-store'
+import { peekRows } from '@/data/local-store'
 
 export const MODULE = 'sandbox'
 export const ENTITY = '沙箱隔离'
@@ -28,7 +28,7 @@ export function validateCrossModule(values: Record<string, string>): string[] {
   const issues: string[] = []
   const hostPage = (values['宿主页面'] || '').trim()
   if (hostPage) {
-    const iframes = listRows('iframe')
+    const iframes = peekRows('iframe')
     if (iframes.length && !iframes.some(row => String(row['框架来源'] || '').includes(hostPage))) {
       issues.push('宿主页面在内嵌框架模块中未找到对应记录')
     }

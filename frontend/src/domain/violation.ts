@@ -1,5 +1,5 @@
 import type { EntryRow } from '@/data/types'
-import { listRows } from '@/data/local-store'
+import { peekRows } from '@/data/local-store'
 
 export const MODULE = 'violation'
 export const ENTITY = '违规事件'
@@ -23,7 +23,7 @@ export function validate(values: Record<string, string>): string[] {
   if (timestamp && !/\d{4}-\d{2}-\d{2}/.test(timestamp)) warnings.push('发生时刻格式异常')
   const docId = (values['稿件标识'] || '').trim()
   if (docId && !/^VIOL-\d{4}$/.test(docId)) warnings.push('稿件标识格式应为VIOL-XXXX')
-  const rows = listRows(MODULE)
+  const rows = peekRows(MODULE)
   if (docId && rows.some(row => row['稿件标识'] === docId)) warnings.push(`稿件标识 ${docId} 已被使用`)
   return missing.length ? missing : warnings
 }
@@ -32,11 +32,11 @@ export function validateCrossModule(values: Record<string, string>): string[] {
   const issues: string[] = []
   const resource = (values['受侵资源'] || '').trim()
   if (resource) {
-    const hashes = listRows('hash')
+    const hashes = peekRows('hash')
     if (hashes.length && !hashes.some(row => String(row['资源路径'] || '').includes(resource))) {
       issues.push('受侵资源在资源哈希模块中未找到')
     }
-    const csps = listRows('csp')
+    const csps = peekRows('csp')
     if (csps.length && csps.some(row => String(row['报告端点'] || '').includes(resource))) {
       issues.push('受侵资源在CSP报告端点中被引用')
     }

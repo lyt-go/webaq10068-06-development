@@ -1,5 +1,5 @@
 import type { EntryRow } from '@/data/types'
-import { listRows } from '@/data/local-store'
+import { peekRows } from '@/data/local-store'
 
 export const MODULE = 'cookie'
 export const ENTITY = 'Cookie策略'
@@ -32,7 +32,7 @@ export function validateCrossModule(values: Record<string, string>): string[] {
   const issues: string[] = []
   const dom = (values['站点范围'] || '').trim()
   if (dom) {
-    const redirects = listRows('redirect')
+    const redirects = peekRows('redirect')
     if (redirects.length && redirects.some(row => String(row['起始URL'] || '').includes(dom))) {
       issues.push('站点范围在重定向链中被引用')
     }

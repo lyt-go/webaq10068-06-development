@@ -1,5 +1,5 @@
 import type { EntryRow } from '@/data/types'
-import { listRows } from '@/data/local-store'
+import { peekRows } from '@/data/local-store'
 
 export const MODULE = 'csp'
 export const ENTITY = 'CSP策略'
@@ -29,7 +29,7 @@ export function validate(values: Record<string, string>): string[] {
   if (docId && !/^CSP-\d{4}$/.test(docId)) {
     warnings.push('稿件标识格式应为CSP-XXXX')
   }
-  const rows = listRows(MODULE)
+  const rows = peekRows(MODULE)
   if (docId && rows.some(row => row['稿件标识'] === docId)) {
     warnings.push(`稿件标识 ${docId} 已被使用`)
   }
@@ -40,11 +40,11 @@ export function validateCrossModule(values: Record<string, string>): string[] {
   const issues: string[] = []
   const sources = (values['允许来源'] || '').trim()
   if (sources) {
-    const violations = listRows('violation')
+    const violations = peekRows('violation')
     if (violations.length && !violations.some(row => String(row['违规类型'] || '') === 'csp')) {
       issues.push('未找到与CSP相关的违规事件')
     }
-    const scripts = listRows('script')
+    const scripts = peekRows('script')
     if (scripts.length && scripts.some(row => sources.includes(String(row['标签来源'] || '')))) {
       issues.push('CSP允许来源中包含脚本标签中的外部来源')
     }

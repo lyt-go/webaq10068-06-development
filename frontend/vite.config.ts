@@ -21,5 +21,7 @@ export default defineConfig({
     outDir: 'dist',
     rollupOptions: { input: { app: 'index.html', desk: 'desk.html' } },
     sourcemap: process.env.INTERNAL_DEBUG === '1' ? 'hidden' : false,
+    // 现代 Chromium 原生支持 modulepreload，省掉 polyfill 块的首屏下载量。
+    modulePreload: { polyfill: false },
   },
 })

@@ -1,5 +1,5 @@
 import type { EntryRow } from '@/data/types'
-import { listRows } from '@/data/local-store'
+import { peekRows } from '@/data/local-store'
 
 export const MODULE = 'filtr'
 export const ENTITY = '拦截规则'
@@ -27,7 +27,7 @@ export function validate(values: Record<string, string>): string[] {
   if (docId && !/^FILT-\d{4}$/.test(docId)) {
     warnings.push('稿件标识格式应为FILT-XXXX')
   }
-  const rows = listRows(MODULE)
+  const rows = peekRows(MODULE)
   if (docId && rows.some(row => row['稿件标识'] === docId)) {
     warnings.push(`稿件标识 ${docId} 已被使用`)
   }
@@ -38,7 +38,7 @@ export function validateCrossModule(values: Record<string, string>): string[] {
   const issues: string[] = []
   const ruleName = (values['规则名称'] || '').trim()
   if (ruleName) {
-    const violations = listRows('violation')
+    const violations = peekRows('violation')
     if (violations.length && violations.some(row => String(row['违规类型'] || '').includes(ruleName))) {
       issues.push(`规则"${ruleName}"在违规事件模块中存在关联记录`)
     }
